@@ -123,6 +123,12 @@ def render(app, user: dict) -> None:
     c1.markdown("## 🛡️ Octa admin")
     c2.button(f"← Back to {app.name}", on_click=close_centre, use_container_width=True, key="octa_admin_back")
     st.caption("Requests from every Octa app, and every user's access. Shown only to Octa admins, in every Octa app.")
+    render_body()
+
+
+def render_body() -> None:
+    """The admin centre's two tabs, for an app that has its own admin page (the Octa suite portal does this):
+        if user["role"] == "admin": admin.render_body()"""
     flash = _st().pop("flash", None)
     if flash:
         getattr(st, flash[0])(flash[1])
