@@ -1,0 +1,40 @@
+# octa_auth — one Octa account for every Octa Insight app
+
+Copy this folder, unchanged, into every Octa app. The same copy is in KPI Tracker, MOOC Studio, IgneoSuite and Octa
+Watchdog; when you change it, copy it to all of them.
+
+```python
+from octa_auth import App, require_login, sidebar
+APP = App(id="my_app", name="My app", family="cloudearthi", url="https://my-app.streamlit.app/", icon="🧩")
+user = require_login(APP)          # login, sign-up, password reset, access check
+with st.sidebar:
+    sidebar(APP)                   # account box, Octa suite button, 🛡️ Octa admin for admins
+```
+
+Register the app once in the Octa_projects database, table `User_apps` (id, name, icon, url, status, access_mode).
+
+## 🛡️ Octa admin (every app, nothing to add)
+
+Users whose role is `admin` in `User_accounts` get a **🛡️ Octa admin** button in the sidebar of every app that uses
+`require_login` + `sidebar`. It shows the number of open requests and opens a page with:
+
+- **📥 Needs action** — every open request from every Octa app: access requests (give / decline), new accounts
+  (activate / suspend), and app-specific requests (MOOC teacher and course-role requests, IgneoSuite deletion
+  requests and datasets to review, …) with a button that opens the app where they are handled.
+- **👥 Users and access** — every account, which apps it can use, account status; change both.
+
+## How requests reach the inbox
+
+Everything is in `User_admin_actions` (Octa_projects); see `sql/admin_centre.sql`.
+
+- Access requests, new accounts, MOOC and IgneoSuite requests arrive through database triggers.
+- **A new app** that needs an admin's approval for something calls, when the user asks:
+
+  ```python
+  from octa_auth import admin
+  admin.request(APP.id, "project", f"Approve the project “{title}”", details, ref=str(project_id))
+  ```
+
+  and, once an admin has handled it in the app, `admin.resolve(str(project_id), APP.id)` (or the admin presses
+  "Mark as done" in the inbox). An app whose requests live in an Octa_projects table can instead add a trigger
+  that calls `public.octa_admin_sync(...)`, like the ones in `sql/admin_centre.sql`.

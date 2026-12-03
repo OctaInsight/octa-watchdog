@@ -6,7 +6,10 @@ Typical use in an app:
     APP = App(id="igneosuite", name="IgneoSuite", family="science", url="https://igneosuite.streamlit.app/")
     user = require_login(APP)        # shows the app's own login/register page until the user is signed in
     with st.sidebar:
-        sidebar(APP)                 # Log in / Log out / Octa suite
+        sidebar(APP)                 # Log in / Log out / Octa suite (+ 🛡️ Octa admin for admins)
+
+Octa admins get the admin centre (octa_auth/admin.py) in every app that does this: requests from all Octa apps,
+every user's access, account status. Nothing else to add.
 
 The sign-in lives in the address bar (?session=…), so it survives a browser refresh and is carried to other
 Octa apps through their links. It ends after 3 hours without activity.
@@ -74,10 +77,10 @@ def _same_site(a: str, b: str) -> bool:
 
 
 def suite_link(app: App) -> str:
-    """The Octa suite's address for this app's buttons. If the secrets point portal_url at this app itself (an easy
-    copy-paste slip), the buttons would just reopen this app, so the suite's own address is used instead."""
-    u = portal_url()
-    return SUITE_URL if app.id != "portal" and _same_site(u, app.url) else u
+    """The Octa suite's address for this app's "Octa suite" buttons and links: always the suite itself
+    (https://octa-suite.streamlit.app/). The secrets' portal_url is not used here, because a copied value easily
+    points at the app itself and the buttons would then just reopen this app."""
+    return portal_url() if app.id == "portal" else SUITE_URL
 
 
 def _base_url(app: App) -> str:
@@ -215,6 +218,10 @@ def require_login(app: App, required: bool = True) -> dict | None:
             st.stop()
         if not has_access(user, app):
             _page_wrap(app, lambda a: _no_access_page(a, user))
+            st.stop()
+        from . import admin
+        if admin.is_admin(user) and admin.is_open():
+            admin.render(app, user)     # the Octa admin centre, opened from the sidebar button
             st.stop()
         return user
     if not required and not _state().get("want_login") and not st.query_params.get("register"):
@@ -568,3 +575,6 @@ def sidebar(app: App):
             st.rerun()
     if app.id != "portal":
         c2.link_button("Octa suite", with_session(suite_link(app)), use_container_width=True)
+    if u and u.get("role") == "admin":
+        from . import admin
+        admin.sidebar_button(app)   # 🛡️ Octa admin: requests from all apps, users and access
