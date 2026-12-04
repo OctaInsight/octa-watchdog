@@ -140,21 +140,22 @@ def render_body() -> None:
             st.image(p["photo_url"], width=180)
         else:
             st.caption("No photo yet.")
-        up = st.file_uploader("Upload a photo", type=["jpg", "jpeg", "png", "webp"], key="op_photo",
-                              help="A clear portrait. It is cropped to a square and made smaller before it is saved.")
-        if up is not None:
+        up = st.file_uploader("Upload a new photo", type=["jpg", "jpeg", "png", "webp"], key="op_photo",
+                              help="A clear portrait. It is cropped to a square, made smaller and saved at once.")
+        if up is not None and _st().get("photo_done") != up.file_id:
             try:
                 jpeg = make_photo(up.getvalue())
             except Exception:  # noqa: BLE001
-                st.error("This image could not be read. Please try another file.")
+                st.error("This image could not be read. Please use a JPG or PNG photo.")
                 jpeg = None
             if jpeg:
-                st.image(jpeg, width=180, caption=f"New photo · {max(1, len(jpeg) // 1024)} KB")
-                if st.button("Save this photo", type="primary", key="op_photo_save"):
-                    try:
-                        _save({"photo_url": upload_photo(jpeg)}, "Your photo is saved.")
-                    except client.OctaError as e:
-                        st.error(str(e))
+                try:
+                    with st.spinner("Saving your photo…"):
+                        url = upload_photo(jpeg)
+                    _st()["photo_done"] = up.file_id
+                    _save({"photo_url": url}, "Your photo is saved. It now shows on your public profile pages.")
+                except client.OctaError as e:
+                    st.error(str(e))
         if p.get("photo_url") and st.button("Remove photo", key="op_photo_rm"):
             _save({"photo_url": ""}, "Your photo was removed.")
 

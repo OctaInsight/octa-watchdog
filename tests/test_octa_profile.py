@@ -81,3 +81,17 @@ def test_make_photo_is_square_and_small():
     out = profile.make_photo(buf.getvalue())
     im = Image.open(io.BytesIO(out))
     assert im.size == (400, 400) and len(out) <= 60 * 1024
+
+
+def test_photo_upload_saves_at_once(db, monkeypatch):
+    from PIL import Image
+    monkeypatch.setattr(profile, "upload_photo", lambda jpeg: "https://x.supabase.co/storage/v1/object/public/octa-photos/t/p.jpg")
+    at = run()
+    at.button(key="octa_profile_btn").click()
+    at = run(at)
+    buf = io.BytesIO(); Image.new("RGB", (800, 600), (10, 120, 200)).save(buf, "JPEG")
+    if not hasattr(at, "file_uploader"):
+        pytest.skip("this Streamlit version cannot test file uploads")
+    at.file_uploader(key="op_photo").upload("me.jpg", buf.getvalue(), "image/jpeg")
+    at = run(at)
+    assert {"photo_url": "https://x.supabase.co/storage/v1/object/public/octa-photos/t/p.jpg"} in db["saved"]
