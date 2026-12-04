@@ -13,6 +13,15 @@ with st.sidebar:
 
 Register the app once in the Octa_projects database, table `User_apps` (id, name, icon, url, status, access_mode).
 
+## 👤 My profile (every app, nothing to add)
+
+Every signed-in user gets a **👤 My profile** button in the sidebar. It opens a page (in any app, even without
+access to that app) where they edit their Octa account: name, position, affiliation, country, ORCID, web page,
+LinkedIn, a short biography and a photo. Photos are cropped to a square, resized to 400 × 400 px and compressed to
+about 60 KB, then stored in the public Supabase bucket `octa-photos` (upload ticket: `octa_user_photo_ticket`).
+CloudEARTHi Fellows also switch their listing in the public Fellows directory on or off here
+(`Mooc_fellows.directory_consent`). Data: `octa_user_my_profile(token)`, saved with `octa_user_update_profile`.
+
 ## 🛡️ Octa admin (every app, nothing to add)
 
 Users whose role is `admin` in `User_accounts` get a **🛡️ Octa admin** button in the sidebar of every app that uses

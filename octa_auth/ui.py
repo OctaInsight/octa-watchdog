@@ -216,6 +216,10 @@ def require_login(app: App, required: bool = True) -> dict | None:
         if user.get("force_password_change"):
             _page_wrap(app, lambda a: _force_change_page(a, user))
             st.stop()
+        from . import profile
+        if profile.is_open():
+            profile.render(app, user)   # 👤 My profile, opened from the sidebar button (works without app access)
+            st.stop()
         if not has_access(user, app):
             _page_wrap(app, lambda a: _no_access_page(a, user))
             st.stop()
@@ -575,6 +579,9 @@ def sidebar(app: App):
             st.rerun()
     if app.id != "portal":
         c2.link_button("Octa suite", with_session(suite_link(app)), use_container_width=True)
+    if u:
+        from . import profile
+        profile.sidebar_button(app)  # 👤 My profile: name, photo, biography, LinkedIn, Fellows directory
     if u and u.get("role") == "admin":
         from . import admin
         admin.sidebar_button(app)   # 🛡️ Octa admin: requests from all apps, users and access
