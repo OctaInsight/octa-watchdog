@@ -3,11 +3,14 @@
 Nothing to add to an app: `sidebar(APP)` shows the "🛡️ Octa admin" button to admins, and `require_login(APP)` opens
 this page when it is pressed (it then stops the app's own script, like the login page does).
 
-Two tabs:
+Three tabs:
   📥 Needs action      every open request from every Octa app (User_admin_actions in the Octa_projects database):
                        app access requests and new accounts are handled here; requests that belong to one app
                        (MOOC teachers, IgneoSuite datasets, …) have a button that opens that app.
   👥 Users and access  every Octa account, which apps it can use, and its account status; admins change them here.
+  🤝 CloudEARTHi Alliance  Partnership Agreements signed online on cloudearthi.com/partnership_agreement
+                       (CE_alliance_applications); approving makes the organisation an Alliance Partner in CE_partners,
+                       which updates every alliance map, list and counter on the CloudEARTHi websites.
 
 How requests reach the inbox (see sql/admin_centre.sql): database triggers on the apps' tables, or, for a new app,
 `octa_auth.admin.request(APP.id, kind, title, details, ref)` called by the app when a user asks for something.
@@ -135,11 +138,16 @@ def render_body() -> None:
     inbox = _call("inbox")
     items = (inbox or {}).get("items", [])
     _st()["count"], _st()["count_at"] = len(items), time.time()
-    t1, t2 = st.tabs([f"📥 Needs action ({len(items)})", "👥 Users and access"])
+    apps_ = _alliance_call("list") or {}
+    waiting = sum(1 for a in apps_.get("items", []) if a.get("status") == "pending")
+    t1, t2, t3 = st.tabs([f"📥 Needs action ({len(items)})", "👥 Users and access",
+                          f"🤝 CloudEARTHi Alliance ({waiting})" if waiting else "🤝 CloudEARTHi Alliance"])
     with t1:
         _needs_action(items)
     with t2:
         _users_and_access()
+    with t3:
+        _alliance(apps_)
 
 
 def _done(msg: str):
@@ -197,6 +205,8 @@ def _needs_action(items: list[dict]):
                     if b[1].button("Suspend", key=k + "_s"):
                         if _call("set_status", user_id=it["user_id"], status="suspended"):
                             _done(f"The account of {it.get('email')} is suspended.")
+                elif it["kind"] == "alliance_application":
+                    b[0].markdown("Review it in the **🤝 CloudEARTHi Alliance** tab.")
                 else:
                     if it.get("app_url"):
                         b[0].link_button(f"Open {a}", with_session(it["app_url"]))
@@ -303,3 +313,161 @@ def _users_and_access():
                     return
             _st()["ver"] = _st().get("ver", 0) + 1
             _done(f"Saved {len(changes)} access change(s) for {u['email']}.")
+
+
+# ------------------------------------------------------------------------------------------------ CloudEARTHi Alliance
+FREE_MAIL = {"gmail.com", "googlemail.com", "hotmail.com", "outlook.com", "live.com", "msn.com", "yahoo.com", "ymail.com",
+             "icloud.com", "me.com", "aol.com", "gmx.de", "gmx.net", "web.de", "proton.me", "protonmail.com", "yandex.com",
+             "mail.com", "zoho.com", "qq.com", "163.com"}
+STATUS_TXT = {"pending": "⏳ Waiting", "approved": "✅ Approved", "rejected": "✖️ Declined", "withdrawn": "↩️ Withdrawn"}
+SIGN_PAGE = "https://cloudearthi.com/partnership_agreement/"
+
+
+def _alliance_call(action: str, **payload) -> dict | None:
+    try:
+        r = client.alliance(_token(), action=action, **payload)
+    except client.OctaError as e:
+        st.error(str(e))
+        return None
+    except Exception:  # noqa: BLE001 - the alliance tab must never break the admin centre
+        st.error("The CloudEARTHi Alliance applications could not be loaded.")
+        return None
+    if not r or not r.get("ok"):
+        st.error((r or {}).get("error") or "The Octa database did not answer.")
+        return None
+    return r
+
+
+def _domain(s: str | None) -> str:
+    s = (s or "").strip().lower()
+    if "@" in s:
+        s = s.rsplit("@", 1)[1]
+    s = s.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+    return s[4:] if s.startswith("www.") else s
+
+
+def _same_org(email_dom: str, web_dom: str) -> bool:
+    if not (email_dom and web_dom):
+        return False
+    return email_dom == web_dom or email_dom.endswith("." + web_dom) or web_dom.endswith("." + email_dom) \
+        or email_dom.split(".")[-2:] == web_dom.split(".")[-2:]
+
+
+def _alliance(data: dict):
+    items = data.get("items", [])
+    st.caption("Partnership Agreements signed online on cloudearthi.com. **Approve** makes the organisation an Alliance "
+               "Partner: every alliance map, list and counter on the CloudEARTHi websites updates by itself. "
+               "Check the signer first (the email is the one they log in with).")
+    counts = {k: sum(1 for a in items if a["status"] == k) for k in STATUS_TXT}
+    show = st.radio("Show", ["Waiting", "Approved", "Declined", "All"], horizontal=True, key="oa_al_show",
+                    format_func=lambda x: {"Waiting": f"Waiting ({counts['pending']})", "Approved": f"Approved ({counts['approved']})",
+                                           "Declined": f"Declined ({counts['rejected'] + counts['withdrawn']})",
+                                           "All": f"All ({len(items)})"}[x], label_visibility="collapsed")
+    want = {"Waiting": {"pending"}, "Approved": {"approved"}, "Declined": {"rejected", "withdrawn"}, "All": set(STATUS_TXT)}[show]
+    rows = [a for a in items if a["status"] in want]
+    if not rows:
+        st.info("No applications here." if items else
+                f"No one has signed the Partnership Agreement online yet. The signing form is at {SIGN_PAGE}#join")
+        return
+    for a in rows:
+        org = html.escape(a["org_name"])
+        head = f"{STATUS_TXT.get(a['status'], a['status'])} · {a['org_name']} · {a.get('country') or ''} · signed {_when(a['signed_at'])}"
+        with st.expander(head, expanded=a["status"] == "pending"):
+            c1, c2 = st.columns([1, 3])
+            with c1:
+                if a.get("logo_url"):
+                    st.image(a["logo_url"], use_container_width=True)
+                    if a.get("current_logo") and a["current_logo"] != a["logo_url"]:
+                        st.caption("New logo. Current one:")
+                        st.image(a["current_logo"], use_container_width=True)
+                else:
+                    st.caption("No logo")
+            with c2:
+                if a.get("is_new_org"):
+                    kind = "🆕 New organisation (not a project partner yet)"
+                else:
+                    kind = (f"Project partner in {', '.join(a.get('projects') or [])}" if a.get("projects") else "Known organisation") \
+                        + (f" · now: {a['current_tier']}" if a.get("current_tier") else "")
+                web = a.get("website") or ""
+                addr = ", ".join(x for x in (a.get("address"), a.get("postcode"), a.get("city"), a.get("country")) if x)
+                lines = [f"### {org}", html.escape(kind),
+                         f"**Legal name:** {html.escape(a.get('legal_name') or '—')} · **Type:** {html.escape(a.get('org_type') or '—')}",
+                         f"**Website:** {html.escape(web) or '—'}",
+                         f"**Address:** {html.escape(addr) or '—'}",
+                         f"**Registration / PIC:** {html.escape(a.get('reg_number') or '—')}",
+                         f"**Partners Forum contact:** {html.escape(a.get('contact_name') or '—')}"
+                         + (f", {html.escape(a['contact_position'])}" if a.get("contact_position") else "")
+                         + (f" · {html.escape(a['contact_email'])}" if a.get("contact_email") else "")]
+                st.markdown("  \n".join(lines), unsafe_allow_html=True)
+            ed, wd = _domain(a.get("signer_email")), _domain(web)
+            with st.container(border=True):
+                st.markdown(f"**Signed by** {html.escape(a['signer_name'])}"
+                            + (f", {html.escape(a['signer_position'])}" if a.get("signer_position") else "")
+                            + f" · **login email** {html.escape(a.get('signer_email') or '')}  \n"
+                            f"Octa account: {html.escape(a.get('account_name') or '—')}"
+                            + (f" ({html.escape(a['account_affiliation'])})" if a.get("account_affiliation") else "")
+                            + f", created {_when(a.get('account_created'))} · signed {html.escape(str(a['signed_at'])[:19].replace('T', ' '))} UTC  \n"
+                            f"{'✅' if a.get('agree_terms') else '❌'} agrees to the terms · "
+                            f"{'✅' if a.get('read_agreement') else '❌'} has read the agreement · "
+                            f"{'✅' if a.get('legal_rep') else '❌'} legal representative · version {html.escape(a.get('agreement_version') or '')}")
+                if ed in FREE_MAIL:
+                    st.warning(f"The signer uses a personal email address ({ed}). Confirm with the organisation that "
+                               f"{a['signer_name']} may sign for it before approving.")
+                elif wd and not _same_org(ed, wd):
+                    st.warning(f"The email domain ({ed}) is not the website's domain ({wd}). Check that the signer belongs "
+                               "to this organisation.")
+                elif wd:
+                    st.success(f"The login email ({ed}) matches the organisation's website ({wd}).")
+            if a["status"] != "pending":
+                st.caption(f"{STATUS_TXT.get(a['status'])} {_when(a.get('decided_at'))}"
+                           + (f" by {a['decided_by']}" if a.get("decided_by") else "")
+                           + (f" · note: {a['decision_note']}" if a.get("decision_note") else ""))
+            k = f"oa_al_{a['id']}"
+            if a["status"] == "pending":
+                note = st.text_input("Note (optional, sent to the signer)", key=k + "_n")
+                tell = st.checkbox("Email the signer about the decision", value=True, key=k + "_m")
+                try:
+                    row = st.container(horizontal=True)
+                    b = [row, row]
+                except TypeError:
+                    b = st.columns([1.6, 1, 3])
+                if b[0].button("✅ Approve as Alliance Partner", key=k + "_ok", type="primary"):
+                    r = _alliance_call("approve", id=a["id"], note=note)
+                    if r:
+                        if tell:
+                            _alliance_mail(a, True, note)
+                        _done(f"{a['org_name']} is now an Alliance Partner. The maps and counters on the websites are updated.")
+                if b[1].button("Decline", key=k + "_no"):
+                    r = _alliance_call("reject", id=a["id"], note=note)
+                    if r:
+                        if tell:
+                            _alliance_mail(a, False, note)
+                        _done(f"The application of {a['org_name']} was declined.")
+            elif st.button("↩️ Undo the decision", key=k + "_undo",
+                           help="Back to waiting. An approved organisation stops being an Alliance Partner."):
+                if _alliance_call("undo", id=a["id"]):
+                    _done(f"The application of {a['org_name']} is waiting again.")
+
+
+def _alliance_mail(a: dict, approved: bool, note: str = ""):
+    """Tell the signer about the decision (best effort; the decision is already saved)."""
+    try:
+        from . import mail
+        if not (mail.enabled() and a.get("signer_email")):
+            return
+        org, name = html.escape(a["org_name"]), html.escape(a["signer_name"])
+        extra = [f"Note from CloudEARTHi: {html.escape(note)}"] if note else []
+        if approved:
+            mail.send(a["signer_email"], f"Welcome to the CloudEARTHi Alliance: {a['org_name']}",
+                      [f"Dear {name},", f"the Founder Fellows of the CloudEARTHi Steering Council have approved the "
+                       f"application of <b>{org}</b>. Your organisation is now an <b>Alliance Partner</b> and a member of the "
+                       "Partners Forum.", *extra, "Thank you for joining the CloudEARTHi Alliance."],
+                      button=("See the Partners Forum", "https://cloudearthi.com/partners_forum/"))
+        else:
+            mail.send(a["signer_email"], f"Your CloudEARTHi Alliance application: {a['org_name']}",
+                      [f"Dear {name},", f"thank you for your interest in the CloudEARTHi Alliance. We could not approve the "
+                       f"application of <b>{org}</b> at this time.", *extra,
+                       "If you have questions, please contact us."],
+                      button=("Contact CloudEARTHi", "https://cloudearthi.com/contact/"))
+    except Exception:  # noqa: BLE001
+        pass

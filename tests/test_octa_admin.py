@@ -124,3 +124,40 @@ def test_normal_user_sees_no_admin_button(db):
     run(at2)
     assert "THE APP ITSELF" in [t.value for t in at2.title]
     assert not [c for c in db["calls"] if c["action"] != "inbox"]
+
+
+ALLIANCE = [{"id": "ap1", "status": "pending", "signed_at": "2026-12-04T19:00:00+00:00", "is_new_org": False,
+             "org_name": "Hochschule Burgenland", "country": "Austria", "org_type": "HEI",
+             "website": "https://www.hochschule-burgenland.at", "logo_url": "", "projects": ["Mind the Gap"],
+             "current_tier": "Invited to Join the Alliance", "signer_name": "Anna Berg", "signer_position": "Rector",
+             "signer_email": "anna@gmail.com", "agree_terms": True, "read_agreement": True, "legal_rep": True,
+             "agreement_version": "2026-12"}]
+
+
+@pytest.fixture
+def alliance(db, monkeypatch):
+    calls = []
+
+    def fake(token, **p):
+        calls.append(p)
+        if p["action"] == "list":
+            return {"ok": True, "items": ALLIANCE}
+        if p["action"] == "approve":
+            ALLIANCE[0]["status"] = "approved"
+            return {"ok": True}
+        return {"ok": False, "error": "unknown"}
+    monkeypatch.setattr(client, "alliance", fake)
+    return calls
+
+
+def test_alliance_tab_lists_and_approves(alliance):
+    ALLIANCE[0]["status"] = "pending"
+    at = run()
+    at.button(key="octa_admin_btn").click()
+    at = run(at)
+    assert any("CloudEARTHi Alliance (1)" in t.label for t in at.tabs)
+    assert any("personal email address" in w.value for w in at.warning)
+    at.button(key="oa_al_ap1_ok").click()
+    at = run(at)
+    assert {"action": "approve", "id": "ap1", "note": ""} in alliance
+    assert any("now an Alliance Partner" in s.value for s in at.success)

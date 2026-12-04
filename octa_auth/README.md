@@ -25,6 +25,14 @@ Users whose role is `admin` in `User_accounts` get a **🛡️ Octa admin** butt
 
 ## How requests reach the inbox
 
+A third tab, **🤝 CloudEARTHi Alliance**, lists the Partnership Agreements signed online on
+cloudearthi.com/partnership_agreement (`CE_alliance_applications`). An admin checks the signer (login email vs. the
+organisation's website; personal addresses are flagged) and presses **Approve as Alliance Partner** or **Decline**
+(optionally emailing the signer). Approving sets the organisation's `CE_partners.tier` to Alliance Partner (or adds a
+new organisation), so the alliance maps, lists and counters on the CloudEARTHi websites update by themselves.
+**Undo the decision** puts it back to waiting. Database function: `ce_alliance_admin(token, {action: list | approve |
+reject | undo, id, note})`.
+
 Everything is in `User_admin_actions` (Octa_projects); see `sql/admin_centre.sql`.
 
 - Access requests, new accounts, MOOC and IgneoSuite requests arrive through database triggers.

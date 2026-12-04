@@ -6,4 +6,4 @@ from .ui import (App, FAMILIES, require_login, current_user, sidebar, logout, to
                  display_name, portal_url, flash)
 from . import client, mail, admin  # noqa: F401
 
-__version__ = "1.1.0"   # 1.1: Octa admin centre for admins in every app
+__version__ = "1.2.0"   # 1.1: Octa admin centre for admins in every app; 1.2: CloudEARTHi Alliance tab

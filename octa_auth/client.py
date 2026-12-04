@@ -122,3 +122,8 @@ def reset_complete(token, password, username):
 
 def admin(token, **payload):
     return rpc("octa_user_admin", p_token=token, p=payload)
+
+
+def alliance(token, **payload):
+    """CloudEARTHi Alliance applications (Partnership Agreement signed online); admins only."""
+    return rpc("ce_alliance_admin", p_token=token, p=payload)
