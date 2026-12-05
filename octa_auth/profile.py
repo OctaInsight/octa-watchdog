@@ -4,8 +4,9 @@ Nothing to add to an app: `sidebar(APP)` shows the "👤 My profile" button, and
 when it is pressed (it then stops the app's own script, like the admin centre does).
 
 The page edits the shared Octa account (User_accounts): name, affiliation, country, position, ORCID, web page,
-short biography, LinkedIn and a photo. CloudEARTHi Fellows also choose here whether they appear in the public
-Fellows directory on cloudearthi.com/cloudearthi_fellows (Mooc_fellows.directory_consent).
+short biography, LinkedIn and a photo. Everyone chooses here whether their profile may be shown online (for CloudEARTHi Fellows: in the public
+Fellows directory on cloudearthi.com/cloudearthi_fellows. Both live on the user record: User_accounts.fellowship
+(Founder, Honorary, Fellow or None; set by admins) and User_accounts.public_profile (set by the person here).
 
 Photos are squared, resized to 400 × 400 pixels and compressed to at most about 60 KB before they are uploaded to the
 public storage bucket `octa-photos` (a 30-minute upload ticket from `octa_user_photo_ticket`).
@@ -120,17 +121,22 @@ def render_body() -> None:
     if not r or not r.get("ok"):
         st.error((r or {}).get("error") or "Your profile could not be loaded.")
         return
-    p, fellow = r["profile"], r.get("fellow")
+    p = r["profile"]
 
-    if fellow and fellow.get("awarded"):
-        with st.container(border=True):
-            st.markdown(f"🎖️ **You are a CloudEARTHi Fellow** ({fellow.get('type') or 'Fellow'}).")
-            shown = st.toggle("Show me in the public CloudEARTHi Fellows directory", value=bool(fellow.get("directory")),
-                              key="op_dir", help="Your name, photo, position, affiliation, biography, LinkedIn and "
-                                                 "fellowship certificate and badge. Your email is never shown.")
-            if shown != bool(fellow.get("directory")):
-                _save({"fellow_directory": shown},
-                      "You now appear in the Fellows directory." if shown else "You are no longer shown in the Fellows directory.")
+    fs = p.get("fellowship") or "None"
+    with st.container(border=True):
+        if fs != "None":
+            label = {"Founder": "Founder Fellow", "Honorary": "Honorary Fellow"}.get(fs, "CloudEARTHi Fellow")
+            st.markdown(f"🎖️ **You are a {label}** of CloudEARTHi.")
+        shown = st.toggle("Share my profile online", value=bool(p.get("public_profile")), key="op_pub",
+                          help="Your name, photo, position, affiliation, country, biography, LinkedIn, ORCID and web page "
+                               "may be shown on public pages"
+                               + (", such as the CloudEARTHi Fellows directory" if fs != "None" else "")
+                               + ". Your email is never shown.")
+        if shown != bool(p.get("public_profile")):
+            _save({"public_profile": shown},
+                  "Your profile is now shared online." if shown else "Your profile is no longer shared online.")
+        if fs != "None":
             st.markdown(f"[See the Fellows directory ↗]({FELLOWS_PAGE})")
 
     left, right = st.columns([1, 2.4], gap="large")

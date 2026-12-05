@@ -19,8 +19,8 @@ Every signed-in user gets a **👤 My profile** button in the sidebar. It opens 
 access to that app) where they edit their Octa account: name, position, affiliation, country, ORCID, web page,
 LinkedIn, a short biography and a photo. Photos are cropped to a square, resized to 400 × 400 px and compressed to
 about 60 KB, then stored in the public Supabase bucket `octa-photos` (upload ticket: `octa_user_photo_ticket`).
-CloudEARTHi Fellows also switch their listing in the public Fellows directory on or off here
-(`Mooc_fellows.directory_consent`). Data: `octa_user_my_profile(token)`, saved with `octa_user_update_profile`.
+Everyone switches **Share my profile online** on or off here (`User_accounts.public_profile`); CloudEARTHi Fellows
+(`User_accounts.fellowship` = Founder, Honorary or Fellow, set by admins) then appear in the public Fellows directory. Data: `octa_user_my_profile(token)`, saved with `octa_user_update_profile`.
 
 ## 🛡️ Octa admin (every app, nothing to add)
 

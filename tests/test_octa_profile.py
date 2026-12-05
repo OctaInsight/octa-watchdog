@@ -19,18 +19,18 @@ STATE = {}
 @pytest.fixture
 def db(monkeypatch):
     STATE.clear()
-    STATE.update(saved=[], fellow={"type": "Founder Fellow", "directory": False, "awarded": True})
+    STATE.update(saved=[], pub=False)
 
     def rpc(fn, timeout=20, **a):
         if fn == "octa_user_my_profile":
-            return {"ok": True, "fellow": STATE["fellow"],
-                    "profile": {**USER, "affiliation": "Uni", "biography": "", "photo_url": None, "linkedin_url": None}}
+            return {"ok": True, "profile": {**USER, "affiliation": "Uni", "biography": "", "photo_url": None,
+                                            "linkedin_url": None, "fellowship": "Founder", "public_profile": STATE["pub"]}}
         return {"ok": False, "error": "unknown"}
 
     def update(tok, fields):
         STATE["saved"].append(fields)
-        if "fellow_directory" in fields:
-            STATE["fellow"]["directory"] = fields["fellow_directory"]
+        if "public_profile" in fields:
+            STATE["pub"] = fields["public_profile"]
         return {"ok": True, "user": USER}
     monkeypatch.setattr(client, "enabled", lambda: True)
     monkeypatch.setattr(client, "rpc", rpc)
@@ -65,9 +65,10 @@ def test_profile_opens_saves_and_sets_fellow_directory(db):
     at = run(at)
     assert any("My profile" in m.value for m in at.markdown)
     assert not any("THE APP ITSELF" in t.value for t in at.title)
-    at.toggle(key="op_dir").set_value(True)
+    at.toggle(key="op_pub").set_value(True)
     at = run(at)
-    assert {"fellow_directory": True} in db["saved"]
+    assert {"public_profile": True} in db["saved"]
+    assert any("Founder Fellow" in m.value for m in at.markdown)
     at.text_area[0].set_value("I study rocks.")
     next(b for b in at.button if b.label == "Save profile").click()
     at = run(at)
