@@ -127,3 +127,8 @@ def admin(token, **payload):
 def alliance(token, **payload):
     """CloudEARTHi Alliance applications (Partnership Agreement signed online); admins only."""
     return rpc("ce_alliance_admin", p_token=token, p=payload)
+
+
+def fellows(token, **payload):
+    """CloudEARTHi Fellows: who accepted on the invitation pages, everyone's fellowship, the pages on or off; admins only."""
+    return rpc("ce_fellows_admin", p_token=token, p=payload)

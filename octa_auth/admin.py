@@ -3,7 +3,7 @@
 Nothing to add to an app: `sidebar(APP)` shows the "🛡️ Octa admin" button to admins, and `require_login(APP)` opens
 this page when it is pressed (it then stops the app's own script, like the login page does).
 
-Three tabs:
+Four tabs:
   📥 Needs action      every open request from every Octa app (User_admin_actions in the Octa_projects database):
                        app access requests and new accounts are handled here; requests that belong to one app
                        (MOOC teachers, IgneoSuite datasets, …) have a button that opens that app.
@@ -11,6 +11,8 @@ Three tabs:
   🤝 CloudEARTHi Alliance  Partnership Agreements signed online on cloudearthi.com/partnership_agreement
                        (CE_alliance_applications); approving makes the organisation an Alliance Partner in CE_partners,
                        which updates every alliance map, list and counter on the CloudEARTHi websites.
+  🎖️ CloudEARTHi Fellows  who accepted on the hidden invitation pages (Fellow, Founder Fellow; accepted at once, no
+                       approval), every Fellow's status and profile card, and switching an invitation page off or on.
 
 How requests reach the inbox (see sql/admin_centre.sql): database triggers on the apps' tables, or, for a new app,
 `octa_auth.admin.request(APP.id, kind, title, details, ref)` called by the app when a user asks for something.
@@ -140,14 +142,19 @@ def render_body() -> None:
     _st()["count"], _st()["count_at"] = len(items), time.time()
     apps_ = _alliance_call("list") or {}
     waiting = sum(1 for a in apps_.get("items", []) if a.get("status") == "pending")
-    t1, t2, t3 = st.tabs([f"📥 Needs action ({len(items)})", "👥 Users and access",
-                          f"🤝 CloudEARTHi Alliance ({waiting})" if waiting else "🤝 CloudEARTHi Alliance"])
+    fel = _fellows_call("list") or {}
+    week = _recent(fel.get("recent", []), 7)
+    t1, t2, t3, t4 = st.tabs([f"📥 Needs action ({len(items)})", "👥 Users and access",
+                              f"🤝 CloudEARTHi Alliance ({waiting})" if waiting else "🤝 CloudEARTHi Alliance",
+                              f"🎖️ CloudEARTHi Fellows ({week} new)" if week else "🎖️ CloudEARTHi Fellows"])
     with t1:
         _needs_action(items)
     with t2:
         _users_and_access()
     with t3:
         _alliance(apps_)
+    with t4:
+        _fellows(fel)
 
 
 def _done(msg: str):
@@ -471,3 +478,109 @@ def _alliance_mail(a: dict, approved: bool, note: str = ""):
                       button=("Contact CloudEARTHi", "https://cloudearthi.com/contact/"))
     except Exception:  # noqa: BLE001
         pass
+
+
+# ------------------------------------------------------------------------------------------------ CloudEARTHi Fellows
+FELLOW_TYPES = ["Founder", "Honorary", "Fellow", "None"]
+FELLOW_TXT = {"Founder": "Founder Fellow", "Honorary": "Honorary Fellow", "Fellow": "Fellow", "None": "Not a Fellow"}
+FELLOWS_PAGE = "https://cloudearthi.com/cloudearthi_fellows/"
+
+
+def _fellows_call(action: str, **payload) -> dict | None:
+    try:
+        r = client.fellows(_token(), action=action, **payload)
+    except client.OctaError as e:
+        st.error(str(e))
+        return None
+    except Exception:  # noqa: BLE001 - the fellows tab must never break the admin centre
+        st.error("The CloudEARTHi Fellows could not be loaded.")
+        return None
+    if not r or not r.get("ok"):
+        st.error((r or {}).get("error") or "The Octa database did not answer.")
+        return None
+    return r
+
+
+def _recent(rows: list[dict], days: int) -> int:
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)
+    n = 0
+    for r in rows:
+        try:
+            if dt.datetime.fromisoformat(str(r["at"]).replace("Z", "+00:00")) >= since:
+                n += 1
+        except (KeyError, ValueError):
+            pass
+    return n
+
+
+def _fellows(data: dict):
+    if not data:
+        return
+    fellows, recent, invites = data.get("fellows", []), data.get("recent", []), data.get("invites", [])
+    st.caption("People accept their fellowship on the hidden invitation pages of cloudearthi.com. Everything happens at "
+               "once, with no approval: their Octa account, the fellowship, the certificate and badge (emailed by MOOC "
+               f"Studio), the newsletter if they ticked it, and their card on the [Fellows page]({FELLOWS_PAGE}) "
+               "if they chose to show it. Here you see who accepted, and can change or withdraw a fellowship.")
+
+    st.markdown("##### Invitation pages")
+    st.caption("Send these links by email or LinkedIn. Each link gives only its own level. Switch a page off to stop "
+               "new acceptances (the page then says the link is no longer valid).")
+    for i in invites:
+        c = st.columns([2.2, 4, 1.2, 1.4], vertical_alignment="center")
+        c[0].markdown(f"**{html.escape(i['label'])}**  \n{'🟢 open' if i['active'] else '⚪ switched off'} · "
+                      f"{i['accepted']} accepted")
+        c[1].code(i.get("url") or "", language=None)
+        c[2].link_button("Open", i.get("url") or FELLOWS_PAGE, use_container_width=True)
+        if c[3].button("Switch off" if i["active"] else "Switch on", key=f"fi_{i['level']}", use_container_width=True):
+            if _fellows_call("invite", level=i["level"], label=i["label"], active=not i["active"]):
+                _done(f"{i['label']} switched {'off' if i['active'] else 'on'}.")
+
+    st.markdown(f"##### Accepted on the invitation pages ({len(recent)})")
+    if recent:
+        df = pd.DataFrame([{
+            "When": _when(r["at"]), "Name": r.get("name") or "", "Email": r["email"],
+            "Level": FELLOW_TXT.get(r["level"], r["level"]),
+            "Card": "🌐 public" if r["visibility"] == "public" else "🔒 private",
+            "Account": "new" if r["new_account"] else "existing", "Newsletter": "✅" if r["newsletter"] else "",
+            "Awards issued": r["awards"]} for r in recent])
+        st.dataframe(df, hide_index=True, use_container_width=True)
+    else:
+        st.info("Nobody has accepted on the invitation pages yet.")
+
+    st.markdown(f"##### All Fellows ({len(fellows)})")
+    if fellows:
+        df = pd.DataFrame([{
+            "Name": f["name"] or f["username"], "Fellowship": FELLOW_TXT.get(f["fellowship"], f["fellowship"]),
+            "Card": "🌐 public" if f["public"] else "🔒 private", "Photo": "✅" if f["photo"] else "",
+            "Organisation": f.get("affiliation") or "", "Country": f.get("country") or "",
+            "Certificate + badge": f["awards"], "Award email": f.get("email_state") or "",
+            "Accepted online": _when(f["accepted_at"]) if f.get("accepted_at") else "",
+            "Signed in": "✅" if f["signed_in"] else "", "Email": f["email"]} for f in fellows])
+        st.dataframe(df, hide_index=True, use_container_width=True)
+    st.caption("Award email: pending = MOOC Studio sends it within minutes · sent · failed (see People → Email in "
+               "MOOC Studio).")
+
+    with st.expander("✏️ Change or withdraw a fellowship"):
+        if not fellows:
+            st.caption("No Fellows yet. To make someone a Fellow, send them an invitation link.")
+            return
+        names = {f["id"]: f"{f['name'] or f['username']} · {f['email']}" for f in fellows}
+        uid = st.selectbox("Person", list(names), format_func=names.get, key="fel_who")
+        f = next(x for x in fellows if x["id"] == uid)
+        a, b = st.columns(2)
+        lvl = a.selectbox("Fellowship", FELLOW_TYPES, index=FELLOW_TYPES.index(f["fellowship"]),
+                          format_func=FELLOW_TXT.get, key=f"fel_lvl_{uid}")
+        pub = b.checkbox("Show the profile card on the Fellows page", value=bool(f["public"]),
+                         disabled=lvl == "None", key=f"fel_pub_{uid}",
+                         help="Only with the person's consent. They can change it themselves under 👤 My profile.")
+        revoke = False
+        if lvl == "None":
+            revoke = st.checkbox("Also withdraw their Fellowship certificate and badge", key=f"fel_rev_{uid}",
+                                 help="The award pages then say the award was withdrawn.")
+            st.warning("Withdrawing removes the card from the Fellows page. The account itself stays.")
+        if st.button("Save", type="primary", key=f"fel_save_{uid}"):
+            r = _fellows_call("set", user_id=uid, fellowship=lvl, public=bool(pub) and lvl != "None",
+                              revoke_awards=revoke)
+            if r:
+                extra = f" {r['revoked']} award(s) withdrawn." if r.get("revoked") else ""
+                _done(f"Saved: {f['name'] or f['username']} is now {FELLOW_TXT[lvl].lower()}.{extra}")
