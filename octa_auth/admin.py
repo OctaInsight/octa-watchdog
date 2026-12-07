@@ -484,6 +484,8 @@ def _alliance_mail(a: dict, approved: bool, note: str = ""):
 FELLOW_TYPES = ["Founder", "Honorary", "Fellow", "None"]
 FELLOW_TXT = {"Founder": "Founder Fellow", "Honorary": "Honorary Fellow", "Fellow": "Fellow", "None": "Not a Fellow"}
 FELLOWS_PAGE = "https://cloudearthi.com/cloudearthi_fellows/"
+ORG_TYPES = {"HEI": "Higher education / research", "Business": "Business", "NGO": "NGO",
+             "Governmental": "Governmental / public", "Individual": "Individual (not affiliated)"}
 
 
 def _fellows_call(action: str, **payload) -> dict | None:
@@ -518,8 +520,8 @@ def _fellows(data: dict):
         return
     fellows, recent, invites = data.get("fellows", []), data.get("recent", []), data.get("invites", [])
     st.caption("People accept their fellowship on the hidden invitation pages of cloudearthi.com. Everything happens at "
-               "once, with no approval: their Octa account, the fellowship, the certificate and badge (emailed by MOOC "
-               f"Studio), the newsletter if they ticked it, and their card on the [Fellows page]({FELLOWS_PAGE}) "
+               "once, with no approval: their CloudEARTHi MOOC account, the fellowship, the certificate and badge (emailed by "
+               f"MOOC Studio), the CloudEARTHi newsletter (part of their consent), and their card on the [Fellows page]({FELLOWS_PAGE}) "
                "if they chose to show it. Here you see who accepted, and can change or withdraw a fellowship.")
 
     st.markdown("##### Invitation pages")
@@ -541,6 +543,7 @@ def _fellows(data: dict):
             "When": _when(r["at"]), "Name": r.get("name") or "", "Email": r["email"],
             "Level": FELLOW_TXT.get(r["level"], r["level"]),
             "Card": "🌐 public" if r["visibility"] == "public" else "🔒 private",
+            "Organisation type": ORG_TYPES.get(r.get("org_type") or "", r.get("org_type") or ""),
             "Account": "new" if r["new_account"] else "existing", "Newsletter": "✅" if r["newsletter"] else "",
             "Awards issued": r["awards"]} for r in recent])
         st.dataframe(df, hide_index=True, use_container_width=True)
