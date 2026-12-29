@@ -308,8 +308,7 @@ def _users_and_access():
             disabled=["App", "Group", "Who may use it"],
             column_config={"app_id": None,
                            "Access": st.column_config.SelectboxColumn(options=["granted", "requested", "revoked"])})
-        changes = [(row["app_id"], row["Access"]) for _, row in edited.iterrows()
-                   if (row["Access"] or None) != (acc.get((pick, row["app_id"])) or None)]
+        changes = access_changes(edited, acc, pick)
         if changes and st.button(f"Save {len(changes)} access change(s)", type="primary", key=f"oa_save_{pick}"):
             bad = [a for a, s in changes if not s]
             if bad:
@@ -320,6 +319,22 @@ def _users_and_access():
                     return
             _st()["ver"] = _st().get("ver", 0) + 1
             _done(f"Saved {len(changes)} access change(s) for {u['email']}.")
+
+
+def _cell(v):
+    """A table-editor cell as text, or None when empty (the editor gives empty cells as NaN, not None)."""
+    if v is None:
+        return None
+    if isinstance(v, float) and v != v:          # NaN
+        return None
+    v = str(v).strip()
+    return v or None
+
+
+def access_changes(edited, acc: dict, pick: str) -> list[tuple[str, str | None]]:
+    """(app_id, new status) for each row of the access table whose value really changed."""
+    return [(row["app_id"], _cell(row["Access"])) for _, row in edited.iterrows()
+            if _cell(row["Access"]) != _cell(acc.get((pick, row["app_id"])))]
 
 
 # ------------------------------------------------------------------------------------------------ CloudEARTHi Alliance

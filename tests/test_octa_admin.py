@@ -161,3 +161,22 @@ def test_alliance_tab_lists_and_approves(alliance):
     at = run(at)
     assert {"action": "approve", "id": "ap1", "note": ""} in alliance
     assert any("now an Alliance Partner" in s.value for s in at.success)
+
+
+def test_access_table_ignores_empty_cells_and_sends_valid_json():
+    """Dec 2026 bug: empty cells come back from the table editor as NaN, so every empty app counted as a change
+    and NaN was sent to the database ("Empty or invalid json", PGRST102)."""
+    import json
+    import math
+    import pandas as pd
+    from octa_auth import admin as oa
+    from octa_auth.client import _json_safe
+    acc = {("u9", "octa_mooc"): "granted"}
+    edited = pd.DataFrame({"app_id": ["octa_mooc", "igneosuite", "octa_kpi_tracker", "octa_watchdog"],
+                           "Access": ["granted", math.nan, "granted", None]})
+    assert oa.access_changes(edited, acc, "u9") == [("octa_kpi_tracker", "granted")]
+    edited.loc[0, "Access"] = "revoked"
+    assert oa.access_changes(edited, acc, "u9") == [("octa_mooc", "revoked"), ("octa_kpi_tracker", "granted")]
+    body = json.dumps(_json_safe({"p": {"status": math.nan, "n": pd.Series([3]).iloc[0], "when": pd.NaT}}),
+                      allow_nan=False)
+    assert json.loads(body) == {"p": {"status": None, "n": 3, "when": None}}

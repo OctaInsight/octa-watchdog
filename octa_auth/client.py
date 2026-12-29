@@ -50,13 +50,32 @@ def _http():
     return _HTTP
 
 
+def _json_safe(v):
+    """NaN/NaT/pandas NA (empty table cells) become null and numpy numbers plain numbers, so a request is always
+    valid JSON (the database refuses NaN with "Empty or invalid json")."""
+    if isinstance(v, dict):
+        return {k: _json_safe(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_json_safe(x) for x in v]
+    if isinstance(v, float) and v != v:
+        return None
+    if type(v).__name__ in ("NaTType", "NAType"):
+        return None
+    if hasattr(v, "item") and not isinstance(v, (str, bytes)):
+        try:
+            return _json_safe(v.item())
+        except (TypeError, ValueError):
+            return v
+    return v
+
+
 def rpc(fn: str, timeout: int = 20, **args):
     url, key = setting("url"), setting("key")
     if not (url and key):
         raise OctaError("The Octa user database is not set up for this installation.")
     import requests
     try:
-        r = _http().post(f"{url.rstrip('/')}/rest/v1/rpc/{fn}", data=json.dumps(args), timeout=timeout,
+        r = _http().post(f"{url.rstrip('/')}/rest/v1/rpc/{fn}", data=json.dumps(_json_safe(args)), timeout=timeout,
                          headers={"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     except requests.RequestException as e:
         raise OctaError(f"The user database could not be reached ({type(e).__name__}). Please try again.") from None
